@@ -60,12 +60,15 @@ cross-origin isolated (`Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: credentialless`), and ONNX Runtime's worker scripts must be
 served from the same origin with the same embedder policy.
 
-Speed before GPU and threads (ONNX Runtime Web, WebAssembly, one thread):
+Measured speed:
 
-| Machine | Time per frame | Frames analysed per second |
-|---|---|---|
-| Small cloud VM (1 CPU core, Node.js) | ~145 ms | ~7 |
-| Laptop, Chrome | 260–280 ms | ~3.5 |
+| Machine | Backend | Time per frame | Frames analysed per second |
+|---|---|---|---|
+| Laptop (8 cores), Chrome | GPU (WebGPU) | ~121 ms | ~8.4 |
+| Same laptop, before WebGPU | CPU, 1 thread | 260–280 ms | ~3.5 |
+| Small cloud VM, Node.js | CPU, 1 thread | ~145 ms | ~7 |
+
+Time per frame includes reading the frame's pixels and preparing the input, not just the model.
 
 The video always plays in real time; the demo analyses the newest frame it can. At 3–4
 analysed frames per second, people walking at normal speed are still tracked and counted,
