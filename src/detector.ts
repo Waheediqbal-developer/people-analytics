@@ -6,8 +6,10 @@ import type { Box, Detection } from "./tracker";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global { interface Window { ort?: any } }
 
-// ONNX Runtime Web from the CDN; a local build can point elsewhere with NEXT_PUBLIC_ORT_BASE.
-const ORT = process.env.NEXT_PUBLIC_ORT_BASE || "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+/* ONNX Runtime Web 1.31.1 (WebGPU build), served from this site so that multi-threaded workers
+   load from the same origin. The page is cross-origin isolated (see next.config.ts), which is
+   what allows several CPU threads when the GPU path is unavailable. */
+const ORT = "/ort/";
 export const MODEL_URL = "/models/people-yolo26n.onnx"; // where your page serves models/people-yolo26n.onnx
 export const IN_W = 640, IN_H = 384;
 const NMS_IOU = 0.5, MIN_SCORE = 0.15, MAX_DET = 200;
@@ -25,6 +27,8 @@ export type Letterbox = { r: number; left: number; top: number };
 
 export class PersonDetector {
   private session: any = null;
+  /** Which hardware runs the model: "GPU (WebGPU)" or "CPU, n threads". */
+  backend = "";
   private canvas = document.createElement("canvas");
   private ctx: CanvasRenderingContext2D;
   private input = new Float32Array(3 * IN_W * IN_H);
@@ -36,18 +40,39 @@ export class PersonDetector {
 
   async load(onProgress?: (p: number) => void) {
     if (this.session) return;
-    await loadScript(`${ORT}ort.wasm.min.js`);
+    await loadScript(`${ORT}ort.webgpu.min.js`);
     const ort = window.ort;
     ort.env.wasm.wasmPaths = ORT;
-    ort.env.wasm.numThreads = 1; // threads need cross-origin isolation, which would block the CDN
+    const threads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+    ort.env.wasm.numThreads = threads;
     const res = await fetch(MODEL_URL);
     if (!res.ok || !res.body) throw new Error(`The model couldn't be downloaded (HTTP ${res.status}).`);
     const total = Number(res.headers.get("content-length")) || 5e6;
     const reader = res.body.getReader(); const chunks: Uint8Array[] = []; let got = 0;
-    for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; onProgress?.(Math.min(0.99, got / total)); }
+    for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; onProgress?.(Math.min(0.97, got / total)); }
     const buf = new Uint8Array(got); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
-    this.session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+
+    // Prefer the GPU; fall back to CPU threads if WebGPU is missing or fails on this machine.
+    const gpu = (navigator as any).gpu ? await (navigator as any).gpu.requestAdapter().catch(() => null) : null;
+    if (gpu) {
+      try {
+        this.session = await ort.InferenceSession.create(buf, { executionProviders: ["webgpu"], graphOptimizationLevel: "all" });
+        await this.warmUp();
+        this.backend = "GPU (WebGPU)";
+      } catch { this.session = null; }
+    }
+    if (!this.session) {
+      this.session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+      await this.warmUp();
+      this.backend = `CPU, ${threads} thread${threads > 1 ? "s" : ""}`;
+    }
     onProgress?.(1);
+  }
+
+  /** One throwaway run, so shader compilation / memory setup doesn't land on the first video frame. */
+  private async warmUp() {
+    const ort = window.ort;
+    await this.session.run({ [this.session.inputNames[0]]: new ort.Tensor("float32", new Float32Array(3 * IN_W * IN_H), [1, 3, IN_H, IN_W]) });
   }
 
   /** Detect people in a video frame (or image). Boxes come back in source pixels. */

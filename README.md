@@ -54,7 +54,13 @@ the line, and in which direction.
 test set (four clips, 61 seconds), enough to show the pipeline works end to end, not a
 benchmark. Re-run it with `./scripts/eval_counts.sh`.
 
-Speed (ONNX Runtime Web, WebAssembly, one thread):
+The browser demo runs the model on the GPU with WebGPU when the browser supports it, and
+otherwise on the CPU with several threads (WebAssembly). Threads need the page to be
+cross-origin isolated (`Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: credentialless`), and ONNX Runtime's worker scripts must be
+served from the same origin with the same embedder policy.
+
+Speed before GPU and threads (ONNX Runtime Web, WebAssembly, one thread):
 
 | Machine | Time per frame | Frames analysed per second |
 |---|---|---|
