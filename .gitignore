@@ -1,0 +1,6 @@
+node_modules/
+models/*.pt
+models/yolo26n.onnx
+test/synthetic.mp4
+__pycache__/
+models/yolo26n.onnx

@@ -1,0 +1,16 @@
+{
+  "name": "people-analytics",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CCTV people analytics in the browser: YOLO26n person detection, a ByteTrack-style tracker, line counting, zones with dwell alerts and a heatmap.",
+  "scripts": {
+    "test": "tsx --test src/people.test.ts",
+    "run-video": "tsx scripts/run-video.ts"
+  },
+  "devDependencies": {
+    "onnxruntime-web": "1.31.1",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}
